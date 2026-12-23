@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PakkaRasoi</title>
+<meta name="claude:search" content="PakkaRasoi is a demo kitchen management dashboard for institutional messes and cafeterias. Plan meals, track ingredient stock, approve purchase orders, record deliveries and compare food costs using sample data.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--i:#17191D;--v:#4B4EFC;--p:#FF3366;--l:#E5E5E5;--s:#F7F7F9;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--i);font:14px/1.5 Manrope,system-ui,sans-serif}
+#app{display:grid;grid-template-columns:220px minmax(0,1fr)}
+aside{border-right:1px solid var(--l);padding:16px;position:sticky;top:0;height:100vh}
+aside b{font-size:19px;display:block}aside small{color:#666;display:block;margin-bottom:18px}
+nav button{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:left;white-space:nowrap}
+nav button.on{background:#EEEEFF;color:var(--v)}nav svg{width:17px}
+header{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--l);padding:10px 24px}
+main{padding:20px 24px}h1{font-size:22px;margin:0 0 14px}h2{font-size:15px;margin:0 0 8px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--l);border-radius:8px;padding:6px 11px;background:#fff}
+button{cursor:pointer;font-weight:600}.pri{background:var(--v);border-color:var(--v);color:#fff}
+.g{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:14px}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.c{border:1px solid var(--l);border-radius:12px;padding:16px;box-shadow:0 1px 3px #0000000a;min-width:0;margin-bottom:14px}.g .c{margin:0}
+.num{font-size:26px;font-weight:800}.x{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--l)}th{color:#666;font-weight:600;background:var(--s)}
+.t{display:inline-block;border-radius:20px;padding:1px 9px;font-size:12px;font-weight:600;background:#EEEEFF;color:#3033c9}.t.r{background:#FFEBF0;color:#c2123f}.t.k{background:#E8F7EE;color:#146c36}
+.bar{height:8px;border-radius:4px;background:var(--v);margin:3px 0}.bar.a{background:var(--p)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+td input{width:76px}dialog{border:1px solid var(--l);border-radius:12px;width:min(360px,92vw)}dialog label{display:block;margin-bottom:8px}dialog input,dialog select{width:100%}
+#msg{position:fixed;bottom:0;right:0;margin:16px;background:var(--i);color:#fff;padding:9px 14px;border-radius:8px;display:none}
+[hidden]{display:none!important}.demo{color:#666;font-size:12px}
+@media(max-width:760px){#app{display:block}aside{position:static;height:auto;border:0;padding:12px}aside small{margin-bottom:6px}nav{display:flex;overflow-x:auto}nav button{width:auto}header,main{padding-left:12px;padding-right:12px}}
+</style></head><body>
+<div id="login" class="c" style="max-width:340px;margin:12vh auto"><h1>PakkaRasoi</h1><p>Cook what gets eaten. Buy what is needed.</p><p><input id="email" type="email" placeholder="Email" aria-label="Email" style="width:100%"></p><p><input id="pw" type="password" placeholder="Password" aria-label="Password" style="width:100%"></p><button id="signin" class="pri">Sign in</button></div>
+<div id="app" hidden><aside><b>PakkaRasoi</b><small>Cook what gets eaten. Buy what is needed.</small><nav id="nav"></nav></aside>
+<div><header><span><b>Ramesh’s Institutional Kitchen</b> <span class="t r">Demo data</span></span>
+<span><span id="who"></span> <button id="out">Sign out</button></span></header><main id="m"></main></div></div>
+<dialog id="d"></dialog><div id="msg" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.383.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_='https://wvbxrmpujjwmmwaftnud.supabase.co';
+const KEY='sb_publishable_qEr0LzUPdqnNlfrNVmytsw_fWG9DmXG';
+const $=id=>document.getElementById(id),R=n=>'₹'+Math.round(n).toLocaleString('en-IN'),N=n=>+(+n).toFixed(2),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tag=s=>`<span class="t ${/Low|Out|rejected|Short/.test(s)?'r':/In stock|approved|Delivered|Ready/.test(s)?'k':''}">${s}</span>`;
+const table=(h,rows)=>`<div class="x"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')||'<tr><td>Nothing to show yet.</td></tr>'}</table></div>`;
+const btn=(t,a,c='')=>`<button class="${c}" onclick="${a}">${t}</button>`;
+const card=(h,b)=>`<div class="c"><h2>${h}</h2>${b}</div>`;
+let db,me,inv=[],sups=[],recipe={},plans=[],pos=[],use={},log=[],tab='Dashboard',q='',f='All',open=null;
+const say=t=>{$('msg').textContent=t;$('msg').style.display='block';clearTimeout(window.tm);window.tm=setTimeout(()=>$('msg').style.display='none',4000)};
+const mgr=()=>me.role=='manager',store=()=>me.role!='kitchen_staff',cook=()=>me.role!='storekeeper';
+const item=id=>inv.find(i=>i.id==id);
+const need=p=>Object.entries(recipe).map(([id,v])=>{const i=item(id),r=v*p.head;return{i,r,buy:Math.max(0,r-i.q),cost:r*i.price}});
+const cost=p=>need(p).reduce((s,x)=>s+x.cost,0);
+const status=p=>p.draft?'Draft':need(p).some(x=>x.buy>0)?'Awaiting procurement':'Ready';
+const stock=i=>i.q<=0?'Out of stock':i.q<i.min?'Low stock':'In stock';
+const sum=o=>o.items.reduce((s,x)=>s+x.qty*x.price,0);
+const delivery=o=>o.items.every(x=>x.got==null)?'Not delivered':o.items.some(x=>x.got==null)?'Partly recorded':o.items.some(x=>x.got<x.qty)?tag('Short'):tag('Delivered');
+async function get(t,sel='*',order='id'){const{data,error}=await db.from(t).select(sel).order(order);if(error)throw error;return data}
+async function load(){
+ const[a,s,r,p,o,u,t]=await Promise.all([get('ingredient_stock'),get('suppliers'),get('recipe_items','*,recipes(approved)','recipe_id'),get('meal_plans','*','plan_date'),get('purchase_orders','*,purchase_order_items(*)'),get('usage_records'),get('stock_transactions')]);
+ inv=a.map(x=>({id:x.id,n:x.name,cat:x.category,u:x.unit,q:+x.available,min:+x.min_stock,price:+x.unit_price,sid:x.supplier_id,sup:x.supplier}));
+ sups=s;recipe={};r.filter(x=>x.recipes.approved).forEach(x=>recipe[x.ingredient_id]=(recipe[x.ingredient_id]||0)+ +x.qty_per_person);
+ plans=p.map(x=>({id:x.id,date:x.plan_date,type:x.meal_type,head:x.headcount,draft:x.is_draft}));
+ pos=o.map(x=>({id:x.id,date:x.order_date,st:x.status,sup:s.find(v=>v.id==x.supplier_id).name,items:x.purchase_order_items.sort((a,b)=>a.id-b.id).map(l=>({id:l.id,ing:l.ingredient_id,qty:+l.quantity,price:+l.unit_price,got:l.received_qty==null?null:+l.received_qty}))}));
+ use={};u.filter(x=>x.meal_plan_id==plans[0]?.id).forEach(x=>use[x.ingredient_id]=[+x.issued,+x.used,+x.wasted]);
+ log=t.slice(-5).reverse().map(x=>`${esc(item(x.ingredient_id)?.n)}: ${N(x.quantity)} (${esc(x.reason)})`);
+ draw()}
+async function call(fn,args,ok){const{error}=await db.rpc(fn,args);if(error){say(error.message);return false}try{await load();say(ok)}catch(e){say('Saved, but reload failed: '+e.message)}return true}
+function dialog(title,fields,save){const d=$('d');d.innerHTML=`<h2>${title}</h2>${fields.map(([k,l,v,t])=>`<label>${l}<input name="${k}" type="${t||'text'}" value="${esc(v)}" ${t=='number'?'min="0" step="any"':''}></label>`).join('')}<button id="ok" class="pri">Save</button> <button onclick="$('d').close()">Cancel</button>`;
+ $('ok').onclick=async()=>{const o={};for(const[k,l,v,t]of fields){const x=d.querySelector(`[name=${k}]`).value.trim();if(!x||(t=='number'&&!(+x>=0)))return say('Check the field: '+l);o[k]=t=='number'?+x:x}$('ok').disabled=true;if(await save(o))d.close();else $('ok').disabled=false};d.showModal()}
+const orderRows=l=>l.map(o=>[`PO-${o.id}`,o.date,esc(o.sup),o.items.map(x=>esc(item(x.ing).n)).join(', '),R(sum(o)),tag(o.st),delivery(o),btn('Open',`open_(${o.id})`)]);
+const orderHead=['ID','Date','Supplier','Items','Total','Approval','Delivery',''];
+const views={
+Dashboard(){const p=plans[0],pend=pos.filter(o=>o.st=='pending'),low=inv.filter(i=>i.q<i.min);
+ return `<div class="g">${[['Planned meals',p?p.head:0],['Pending purchase orders',pend.length],['Low-stock ingredients',low.length],['Estimated cost per plate',p?'₹'+(cost(p)/p.head).toFixed(2):'—']].map(([a,b])=>`<div class="c">${a}<div class="num">${b}</div></div>`).join('')}</div>`+card('Inventory alerts',table(['Ingredient','Stock','Status'],low.map(i=>[esc(i.n),N(i.q)+' '+esc(i.u),tag(stock(i))])))+card('Recent stock activity',log.map(x=>`<div>${x}</div>`).join(''))},
+'Meal Plans'(){return card('Plans',table(['Date','Meal','People','Est. cost','Status',''],plans.map((p,k)=>[p.date,p.type,p.head,R(cost(p)),tag(status(p)),btn('Open',`open_(${k})`)])))+(plans[open]?card('Ingredient requirements',table(['Ingredient','Required','In stock','To buy','Purchase cost'],need(plans[open]).map(x=>[esc(x.i.n),N(x.r)+' '+esc(x.i.u),N(x.i.q),N(x.buy),R(x.buy*x.i.price)]))):'')},
+Inventory(){return `<div class="tools">${mgr()?btn('Add ingredient','edit()','pri'):''}<input placeholder="Search" aria-label="Search" value="${esc(q)}" onchange="q=this.value;draw()"></div>`+card('Ingredients',table(['Name','Category','Available','Minimum','Price','Supplier','Status','Actions'],inv.filter(i=>(i.n+i.sup).toLowerCase().includes(q.toLowerCase())).map(i=>[esc(i.n),esc(i.cat),N(i.q)+' '+esc(i.u),i.min,R(i.price),esc(i.sup),tag(stock(i)),(mgr()?btn('Edit',`edit(${i.id})`):'')+(store()?' '+btn('Adjust stock',`adjust(${i.id})`):'')||'View only'])))},
+'Purchase Orders'(){const o=pos.find(x=>x.id==open);
+ return `<div class="tools">${btn('Refresh','load().catch(e=>say(e.message))')}<select aria-label="Filter" onchange="f=this.value;draw()">${['All','pending','approved','rejected'].map(x=>`<option ${x==f?'selected':''}>${x}</option>`).join('')}</select></div>`+card('Orders',table(orderHead,orderRows(pos.filter(o=>f=='All'||o.st==f))))+(o?card(`PO-${o.id} from ${esc(o.sup)}`,table(['Ingredient','Ordered','Unit price','Total','Received',''],o.items.map(x=>[esc(item(x.ing).n),x.qty+' '+esc(item(x.ing).u),R(x.price),R(x.qty*x.price),x.got==null?'—':x.got+(x.got<x.qty?' '+tag('Short by '+N(x.qty-x.got)):''),o.st=='pending'&&mgr()?btn('Edit',`editLine(${x.id},${x.qty},${x.price})`):o.st=='approved'&&x.got==null&&store()?btn('Record delivery',`deliver(${x.id},${x.qty})`):'']))+`<p><b>Order total ${R(sum(o))}</b></p>`+(o.st=='pending'&&mgr()?btn('Approve',`decide(${o.id},'approved')`,'pri')+' '+btn('Reject',`decide(${o.id},'rejected')`):'')):'')},
+'Usage & Costs'(){const p=plans[0];if(!p)return card('Usage','No meal plan yet.');
+ return card(`${p.type}, ${p.date}`,table(['Ingredient','Planned','Issued','Used','Wasted','Leftover','Actual cost',''],need(p).map(({i,r})=>{const u=use[i.id];return[esc(i.n),N(r),...(u?[u[0],u[1],u[2],N(u[0]-u[1]-u[2]),R(u[0]*i.price)]:['—','—','—','—','—']),cook()?btn('Record',`record(${i.id})`):'']})))}};
+const open_=k=>{open=k;draw()};
+function edit(id){const i=item(id)||{n:'',cat:'',u:'kg',min:0,price:0,sup:''};dialog(id?'Edit '+esc(i.n):'Add ingredient',[['n','Name',i.n],['cat','Category',i.cat],['u','Unit',i.u],['min','Minimum stock',i.min,'number'],['price','Price per unit',i.price,'number'],['sup','Supplier: '+sups.map(s=>esc(s.name)).join(', '),i.sup]],o=>{const s=sups.find(s=>s.name.toLowerCase()==o.sup.toLowerCase());if(!s){say('Type one of the listed suppliers');return false}return call('save_ingredient',{p_id:id||null,p_name:o.n,p_category:o.cat,p_unit:o.u,p_min:o.min,p_price:o.price,p_supplier:s.id},'Ingredient saved')})}
+function adjust(id){const i=item(id);dialog('Adjust '+esc(i.n),[['q','New quantity',i.q,'number'],['why','Reason','']],o=>call('adjust_stock',{p_ingredient:id,p_new_qty:o.q,p_reason:o.why},'Stock saved'))}
+function editLine(id,qty,price){dialog('Edit order line',[['qty','Quantity',qty,'number'],['price','Unit price',price,'number']],o=>call('edit_order_item',{p_item:id,p_qty:o.qty,p_price:o.price},'Order saved'))}
+function decide(id,d){call('decide_order',{p_order:id,p_decision:d},'Order '+d)}
+function deliver(id,qty){dialog('Record delivery',[['got','Quantity received',qty,'number']],o=>call('record_delivery',{p_item:id,p_received:o.got},'Delivery saved'))}
+function record(id){const u=use[id]||[0,0,0];dialog('Record usage',[['a','Issued',u[0],'number'],['b','Used',u[1],'number'],['c','Wasted',u[2],'number']],o=>call('record_usage',{p_plan:plans[0].id,p_ingredient:id,p_issued:o.a,p_used:o.b,p_wasted:o.c},'Usage saved'))}
+const icons={Dashboard:'layout-dashboard','Meal Plans':'calendar-days',Inventory:'package','Purchase Orders':'shopping-cart','Usage & Costs':'bar-chart-3'};
+function go(t){tab=t;q='';f='All';open=null;draw()}
+function draw(){$('nav').innerHTML=Object.entries(icons).map(([t,i])=>`<button class="${t==tab?'on':''}" onclick="go('${t}')"><i data-lucide="${i}"></i>${t}</button>`).join('');$('m').innerHTML=`<h1>${tab}</h1>`+views[tab]();window.lucide&&lucide.createIcons()}
+function show(on){$('app').hidden=!on;$('login').hidden=on}
+async function start(){const{data:{session}}=await db.auth.getSession();if(!session)return show(false);
+ const{data,error}=await db.from('profiles').select('*').eq('id',session.user.id).single();
+ if(error){show(false);return say('Could not load your profile: '+error.message)}
+ me=data;$('who').textContent=`${me.full_name} (${me.role.replace('_',' ')})`;
+ try{await load();show(true)}catch(e){show(false);say(e.message)}}
+if(KEY.startsWith('PASTE'))say('Add your publishable key to the file first');
+else{db=supabase.createClient(URL_,KEY);
+ $('signin').onclick=async()=>{const{error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('pw').value});if(error)return say(error.message);$('pw').value='';start()};
+ $('out').onclick=async()=>{await db.auth.signOut();location.reload()};start()}
+</script></body></html>
